@@ -207,10 +207,16 @@ class CircuitRPCClient:
         elif self._fee_per_cost in ("fast", "medium"):
             try:
                 response_data = await self._get_statutes_cached(full=False)
-                fee_per_costs = response_data.get("fee_per_costs")
-                self.fee_per_cost = float(fee_per_costs.get(self._fee_per_cost))
-            except APIError:
-                log.warning(f"Failed to resolve fee_per_cost={self._fee_per_cost} from statutes endpoint.")
+                fee_per_costs = response_data.get("fee_per_costs") if isinstance(response_data, dict) else None
+                fee = fee_per_costs.get(self._fee_per_cost) if isinstance(fee_per_costs, dict) else None
+                if fee is None:
+                    raise ValueError(f"'{self._fee_per_cost}' missing from statutes fee_per_costs")
+                self.fee_per_cost = float(fee)
+            except (APIError, AttributeError, ValueError, TypeError) as err:
+                log.warning(
+                    "Failed to resolve fee_per_cost=%s from statutes endpoint (%s: %s). Falling back to 0.5",
+                    self._fee_per_cost, type(err).__name__, err,
+                )
                 self.fee_per_cost = 0.5
         else:
             self.fee_per_cost = float(self._fee_per_cost)
