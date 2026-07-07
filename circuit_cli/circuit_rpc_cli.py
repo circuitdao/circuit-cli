@@ -607,8 +607,14 @@ Use 'circuit-cli <command> -h' for detailed help on any command.
         action="store_true",
         help=f"List vaults nearing liquidation (coll ratio < liq ratio * {NEAR_LIQUIDATION_FACTOR}) that are not liquidatable yet",
     )
-
-    # LATER: add -o/--ordered arg to order by outstanding SFs
+    upkeep_vaults_list_parser.add_argument(
+        "-o",
+        "--order-by",
+        choices=["collateral-ratio", "debt", "collateral"],
+        default=None,
+        help="Order vaults by 'collateral-ratio' (lowest first), 'debt' (highest first), or 'collateral' (highest first). "
+        "Overrides the default ordering.",
+    )
 
     # transfer #
     upkeep_vaults_transfer_parser = upkeep_vaults_subparsers.add_parser(

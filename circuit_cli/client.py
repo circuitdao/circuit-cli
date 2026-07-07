@@ -1827,6 +1827,7 @@ class CircuitRPCClient:
         seized=False,
         not_seized=False,
         nearing_liquidation=False,
+        order_by=None,
     ):
         if not seized:
             if not not_seized:
@@ -1883,6 +1884,12 @@ class CircuitRPCClient:
                 "nearing_liquidation": nearing_liquidation,
             },
         )
+        if order_by == "collateral-ratio":
+            return sorted(response.json(), key=lambda x: x["collateral_ratio"])
+        if order_by == "debt":
+            return sorted(response.json(), key=lambda x: x["debt"], reverse=True)
+        if order_by == "collateral":
+            return sorted(response.json(), key=lambda x: x["collateral"], reverse=True)
         if transferable_stability_fees:
             return sorted(response.json(), key=lambda x: x["stability_fees_to_transfer"], reverse=True)
         if nearing_liquidation:
