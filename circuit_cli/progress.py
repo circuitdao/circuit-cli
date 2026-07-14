@@ -34,6 +34,7 @@ def make_text_progress_handler() -> Callable[[Dict[str, Any]], None]:
     - confirmed, failed, done, skipped, error: stop ticker and print final line
     """
     import asyncio
+    import os
     import time
 
     # Internal state and resources captured by closure
@@ -61,27 +62,59 @@ def make_text_progress_handler() -> Callable[[Dict[str, Any]], None]:
         ss = elapsed % 60
         return f"{mm:02d}:{ss:02d}"
 
+    def term_cols() -> int:
+        """Best-effort width of the stream we render to (stderr)."""
+        try:
+            return os.get_terminal_size(sys.stderr.fileno()).columns
+        except Exception:
+            try:
+                return int(os.environ.get("COLUMNS", "80"))
+            except Exception:
+                return 80
+
+    def fit_txid(txid: str, budget: int) -> str:
+        """Return the tx id unchanged if it fits in `budget` chars, otherwise
+        head…tail-truncate it to `budget` chars. Only shortens when the terminal
+        is too narrow to show it in full."""
+        if budget >= len(txid):
+            return txid
+        if budget <= 1:
+            return "…"
+        keep = budget - 1  # leave room for the ellipsis
+        head = (keep + 1) // 2
+        tail = keep - head
+        return txid[:head] + "…" + (txid[-tail:] if tail else "")
+
     def write_line(st: Dict[str, Any], line: str, final: bool = False) -> None:
-        last_len = st.get("last_len", 0)
-        if final:
-            clear = "" if last_len <= len(line) else " " * (last_len - len(line))
-            sys.stderr.write("\r" + line + clear + "\n")
-            st["last_len"] = 0
-        else:
-            sys.stderr.write("\r" + line)
-            st["last_len"] = len(line)
-        sys.stderr.flush()
+        # In-place redraw only makes sense on a TTY. "\x1b[K" clears from the cursor to
+        # end-of-line so a shorter line never leaves residue, and keeping the visible
+        # line within the terminal width (see ticker) prevents wrapping that would
+        # otherwise defeat "\r" and spill onto new lines.
+        if is_tty:
+            sys.stderr.write("\r" + line + "\x1b[K" + ("\n" if final else ""))
+            sys.stderr.flush()
+        elif final:
+            # Non-TTY (redirected/piped): no animation, only emit the resolved line.
+            sys.stderr.write(line + "\n")
+            sys.stderr.flush()
 
     async def ticker(key: str, st: Dict[str, Any], txid: str | None):
         while not st["stopped"]:
             spin = spinner[st["spin_idx"] % len(spinner)]
             st["spin_idx"] += 1
             status = st.get("status")
+            elapsed = elapsed_str(st)
+            # Fit the tx id to the terminal width so the visible line never wraps.
+            # Only the tx id is shortened, and only when it wouldn't otherwise fit.
+            disp_txid = txid
+            if txid:
+                fixed = len(f"{spin} Waiting for tx  | status: {status} | elapsed: {elapsed} ")
+                disp_txid = fit_txid(txid, term_cols() - fixed - 1)
             spin_col = f"{colors['info']}{spin}{colors['reset']}" if colors["info"] else spin
             status_col = f"{colors['info']}{status}{colors['reset']}" if colors["info"] else status
-            elapsed_col = f"{colors['dim']}{elapsed_str(st)} {colors['reset']}" if colors["dim"] else elapsed_str(st)
+            elapsed_col = f"{colors['dim']}{elapsed} {colors['reset']}" if colors["dim"] else f"{elapsed} "
             if txid:
-                line = f"{spin_col} Waiting for tx {colors['bold']}{txid}{colors['reset']} | status: {status_col} | elapsed: {elapsed_col}"
+                line = f"{spin_col} Waiting for tx {colors['bold']}{disp_txid}{colors['reset']} | status: {status_col} | elapsed: {elapsed_col}"
             else:
                 line = f"{spin_col} Waiting | status: {status_col} | elapsed: {elapsed_col}"
             write_line(st, line, final=False)
@@ -89,6 +122,23 @@ def make_text_progress_handler() -> Callable[[Dict[str, Any]], None]:
                 await asyncio.sleep(0.1)
             except Exception:
                 break
+
+    def ensure_progress(key: str, st: Dict[str, Any], txid: str | None) -> None:
+        """On a TTY, keep the animated spinner running. Off a TTY (redirected/piped),
+        don't animate — emit a single line only when the status changes, so logs
+        aren't flooded with thousands of spinner frames."""
+        if is_tty:
+            if st["task"] is None or st["task"].done():
+                try:
+                    loop = asyncio.get_running_loop()
+                    st["task"] = loop.create_task(ticker(key, st, txid))
+                except RuntimeError:
+                    pass
+        elif st.get("last_status") != st.get("status"):
+            st["last_status"] = st.get("status")
+            txinfo = f"tx {txid} " if txid else ""
+            sys.stderr.write(f"Waiting for {txinfo}| status: {st.get('status')} | elapsed: {elapsed_str(st)}\n")
+            sys.stderr.flush()
 
     def handler(ev: Dict[str, Any]) -> None:
         event = ev.get("event")
@@ -108,21 +158,11 @@ def make_text_progress_handler() -> Callable[[Dict[str, Any]], None]:
 
         if event == "poll":
             st["status"] = ev.get("status") or "pending"
-            if st["task"] is None or st["task"].done():
-                try:
-                    loop = asyncio.get_running_loop()
-                    st["task"] = loop.create_task(ticker(key, st, txid))
-                except RuntimeError:
-                    pass
+            ensure_progress(key, st, txid)
         elif event == "sleep":
             rem = ev.get("remaining_blocks")
             st["status"] = f"{rem} block(s) remaining"
-            if st["task"] is None or st["task"].done():
-                try:
-                    loop = asyncio.get_running_loop()
-                    st["task"] = loop.create_task(ticker(key, st, txid))
-                except RuntimeError:
-                    pass
+            ensure_progress(key, st, txid)
         elif event in ("confirmed", "failed"):
             st["stopped"] = True
             try:
