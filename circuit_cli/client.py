@@ -1684,7 +1684,7 @@ class CircuitRPCClient:
 
         Args:
             coin_name: The surplus auction coin to bid on.
-            amount: Amount of BYC to bid (float; converted to mCAT units).
+            amount: Amount of CRT to bid (float; converted to mCAT units).
             target_puzzle_hash: Optional target puzzle hash for proceeds.
             info: If True, return only informational data without broadcasting.
         """
