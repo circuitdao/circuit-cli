@@ -1655,7 +1655,6 @@ class CircuitRPCClient:
             "target_puzzle_hash": target_puzzle_hash,
             "info": info,
         }
-        print(f"{args=}")
         payload = self._build_transaction_payload({"operation": "bid", "args": args})
 
         if info:
