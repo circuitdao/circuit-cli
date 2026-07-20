@@ -336,6 +336,23 @@ class CircuitRPCClient:
         error_msg = f"API request failed: {method} {endpoint} - Max retries exceeded"
         raise APIError(error_msg)
 
+    @staticmethod
+    def _expect_list(data: Any, endpoint: str = "") -> list:
+        """Validate that a list-returning endpoint actually returned a JSON list of objects.
+
+        A well-behaved backend either returns a list here or an error status (which
+        _make_api_request turns into a raised APIError). But an edge/proxy in front of
+        the API can return a 2xx with a non-list body (e.g. an error object during a
+        backend restart), which would otherwise crash callers that iterate the result.
+        Reject any non-list-of-dicts shape with a clear APIError so the caller's error
+        handling runs instead.
+        """
+        if not isinstance(data, list) or not all(isinstance(x, dict) for x in data):
+            raise APIError(
+                f"Expected a list of objects from {endpoint or 'the API'}, got {type(data).__name__}"
+            )
+        return data
+
     def _build_base_payload(self, **kwargs) -> Dict[str, Any]:
         """Build base payload with synthetic_pks and other common fields."""
         payload = {
@@ -750,7 +767,7 @@ class CircuitRPCClient:
             :param ignore_coin_names:
         """
         payload = self._build_base_payload(coin_type=type, ignore_coin_names=ignore_coin_names)
-        response = await self._make_api_request("POST", "/coins", payload)
+        response = self._expect_list(await self._make_api_request("POST", "/coins", payload), "/coins")
         for coin in response:
             if "symbol" in coin and "amount" in coin:
                 coin[f"{coin['symbol'].lower()}_amount"] = coin.pop("amount")
@@ -1066,7 +1083,7 @@ class CircuitRPCClient:
             registered=registered,
             include_spent_coins=incl_spent,
         )
-        data = await self._make_api_request("POST", "/announcer", payload)
+        data = self._expect_list(await self._make_api_request("POST", "/announcer", payload), "/announcer")
         assert isinstance(data, list)
         return data
 
@@ -1361,7 +1378,7 @@ class CircuitRPCClient:
             "registered": registered,
             "include_spent_coins": incl_spent,
         }
-        return await self._make_api_request("POST", "/announcers", payload)
+        return self._expect_list(await self._make_api_request("POST", "/announcers", payload), "/announcers")
 
     async def self_unlock(self):
         """Release the store lock."""
@@ -1553,7 +1570,7 @@ class CircuitRPCClient:
             "min_amount": self._convert_number(min_amount, "MCAT"),
             "include_spent_coins": incl_spent,
         }
-        return await self._make_api_request("POST", "/bills", payload)
+        return self._expect_list(await self._make_api_request("POST", "/bills", payload), "/bills")
 
     ## Registry ##
     async def upkeep_registry_show(self):
@@ -1576,7 +1593,7 @@ class CircuitRPCClient:
     ## Recharge auction ##
     async def upkeep_recharge_list(self):
         """List all active recharge auctions."""
-        return await self._make_api_request("POST", "/recharge_auctions", {})
+        return self._expect_list(await self._make_api_request("POST", "/recharge_auctions", {}), "/recharge_auctions")
 
     async def upkeep_recharge_launch(self, create_conditions=False, bill_coin_name=None):
         if create_conditions:
@@ -1671,7 +1688,7 @@ class CircuitRPCClient:
     ## Surplus auction ##
     async def upkeep_surplus_list(self):
         """List all active surplus auctions."""
-        return await self._make_api_request("POST", "/surplus_auctions", {})
+        return self._expect_list(await self._make_api_request("POST", "/surplus_auctions", {}), "/surplus_auctions")
 
     async def upkeep_surplus_start(self):
         """Start a surplus auction cycle on the protocol."""
@@ -1883,19 +1900,22 @@ class CircuitRPCClient:
                 "nearing_liquidation": nearing_liquidation,
             },
         )
+        # /vaults always returns a list; validate before iterating/sorting (this call
+        # bypasses _make_api_request, so an error body would otherwise slip through)
+        vaults = self._expect_list(response.json(), "/vaults")
         if order_by == "collateral-ratio":
-            return sorted(response.json(), key=lambda x: x["collateral_ratio"])
+            return sorted(vaults, key=lambda x: x["collateral_ratio"])
         if order_by == "debt":
-            return sorted(response.json(), key=lambda x: x["debt"], reverse=True)
+            return sorted(vaults, key=lambda x: x["debt"], reverse=True)
         if order_by == "collateral":
-            return sorted(response.json(), key=lambda x: x["collateral"], reverse=True)
+            return sorted(vaults, key=lambda x: x["collateral"], reverse=True)
         if transferable_stability_fees:
-            return sorted(response.json(), key=lambda x: x["stability_fees_to_transfer"], reverse=True)
+            return sorted(vaults, key=lambda x: x["stability_fees_to_transfer"], reverse=True)
         if nearing_liquidation:
-            return sorted(response.json(), key=lambda x: x["collateral_ratio"])
+            return sorted(vaults, key=lambda x: x["collateral_ratio"])
         if seized or liquidatable or startable or in_liquidation or biddable or restartable or in_bad_debt:
-            return sorted(response.json(), key=lambda x: x["debt"], reverse=True)
-        return sorted(response.json(), key=lambda x: x["collateral"], reverse=True)
+            return sorted(vaults, key=lambda x: x["debt"], reverse=True)
+        return sorted(vaults, key=lambda x: x["collateral"], reverse=True)
 
     async def upkeep_vaults_transfer(self, coin_name=None):
         if not coin_name:
@@ -1905,7 +1925,7 @@ class CircuitRPCClient:
                     "seized": False,
                 },
             )
-            vaults = response.json()
+            vaults = self._expect_list(response.json(), "/vaults")
             coin_name = max(vaults, key=lambda x: x["stability_fees_to_transfer"])["name"]
 
         response = await self.client.post(
@@ -2055,7 +2075,7 @@ class CircuitRPCClient:
             min_amount=self._convert_number(min_amount, "MCAT"),
             include_spent_coins=incl_spent,
         )
-        response = await self._make_api_request("POST", "/bills", payload)
+        response = self._expect_list(await self._make_api_request("POST", "/bills", payload), "/bills")
         for bill in response:
             if "amount" in bill:
                 bill["crt_amount"] = bill.pop("amount")
@@ -2095,7 +2115,7 @@ class CircuitRPCClient:
         # Select lapsed coin if no coin name provided
         if not coin_name:
             payload = self._build_base_payload(include_spent_coins=False, lapsed=True)
-            data = await self._make_api_request("POST", "/bills", payload)
+            data = self._expect_list(await self._make_api_request("POST", "/bills", payload), "/bills")
             assert len(data) > 0, (
                 "No lapsed bills to reset found. To reset a non-lapsed bill, please specify the coin name"
             )
@@ -2146,7 +2166,7 @@ class CircuitRPCClient:
             payload = self._build_base_payload(
                 include_spent_coins=False, empty=True, min_amount=current_threshold_amount_to_propose + 1
             )
-            data = await self._make_api_request("POST", "/bills", payload)
+            data = self._expect_list(await self._make_api_request("POST", "/bills", payload), "/bills")
             if not data:
                 raise ValueError("No governance coin with empty bill and amount in excess of proposal threshold found")
             coin_name = data[0]["name"]
@@ -2189,7 +2209,7 @@ class CircuitRPCClient:
     async def bills_implement(self, coin_name=None):
         if coin_name is None:
             payload = self._build_base_payload(include_spent_coins=False, implementable=True)
-            data: list = await self._make_api_request("POST", "/bills", payload)
+            data: list = self._expect_list(await self._make_api_request("POST", "/bills", payload), "/bills")
 
             if coin_name:
                 coins = [coin for coin in data if coin["name"] == coin_name]
