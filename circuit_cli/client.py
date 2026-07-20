@@ -1389,19 +1389,16 @@ class CircuitRPCClient:
 
         if create_conditions:
             assert bill_coin_name is None, "Cannot create custom conditions and implement bill at the same time"
-            response = await self.client.post(
+            data = await self._make_api_request(
+                "POST",
                 f"/announcers/{coin_name}/",
-                json={
+                {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "operation": "govern",
                     "args": {"toggle_activation": True},
                     "fee_per_cost": self.fee_per_cost,
                 },
             )
-            if response.is_error:
-                print(response.content)
-                response.raise_for_status()
-            data = response.json()
             if label:
                 with self.store.lock():
                     self.store.set(f"proposals.values.{label}", data["announcements_to_vote_for"])
@@ -1412,23 +1409,21 @@ class CircuitRPCClient:
                     label = bill_coin_name[1:-1]
                     bill_coin_name = self.store.get(f"proposals.propose.coins.{label}")
 
-            bill_response = await self.client.post(
+            bill_response_dict = await self._make_api_request(
+                "POST",
                 "/bills/implement",
-                json={
+                {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "coin_name": bill_coin_name,
                     "fee_per_cost": self.fee_per_cost,
                 },
             )
-            if bill_response.is_error:
-                print(bill_response.content)
-                bill_response.raise_for_status()
-            bill_response_dict = bill_response.json()
             implement_bundle = bill_response_dict["bundle"]
             statutes_mutation_spend = bill_response_dict["statutes_mutation_spend"]
-            govern_response = await self.client.post(
+            govern_data = await self._make_api_request(
+                "POST",
                 f"/announcers/{coin_name}/",
-                json={
+                {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "operation": "govern",
                     "args": {
@@ -1439,10 +1434,7 @@ class CircuitRPCClient:
                     "fee_per_cost": self.fee_per_cost,
                 },
             )
-            if govern_response.is_error:
-                print(govern_response.content)
-                govern_response.raise_for_status()
-            bundle = SpendBundle.from_json_dict(govern_response.json()["bundle"])
+            bundle = SpendBundle.from_json_dict(govern_data["bundle"])
             sig_response = await self.sign_and_push(bundle)
             signed_bundle: SpendBundle = SpendBundle.from_json_dict(sig_response["bundle"])
             await self.wait_for_confirmation(signed_bundle)
@@ -1454,38 +1446,33 @@ class CircuitRPCClient:
         if create_conditions:
             assert bill_coin_name is None, "Cannot create custom conditions and implement bill at the same time"
             print(f"Generating custom conditions for bill to disapprove announcer {coin_name}")
-            response = await self.client.post(
+            return await self._make_api_request(
+                "POST",
                 f"/announcers/{coin_name}/",
-                json={
+                {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "operation": "govern",
                     "args": {"toggle_activation": False},
                     "fee_per_cost": self.fee_per_cost,
                 },
             )
-            if response.is_error:
-                print(response.content)
-                response.raise_for_status()
-            return response.json()
         else:
             print(f"Implementing bill {bill_coin_name} to disapprove announcer {coin_name}")
-            bill_response = await self.client.post(
+            bill_response_dict = await self._make_api_request(
+                "POST",
                 "/bills/implement",
-                json={
+                {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "coin_name": bill_coin_name,
                     "fee_per_cost": self.fee_per_cost,
                 },
             )
-            if bill_response.is_error:
-                print(bill_response.content)
-                bill_response.raise_for_status()
-            bill_response_dict = bill_response.json()
             implement_bundle = bill_response_dict["bundle"]
             statutes_mutation_spend = bill_response_dict["statutes_mutation_spend"]
-            govern_response = await self.client.post(
+            govern_data = await self._make_api_request(
+                "POST",
                 f"/announcers/{coin_name}/",
-                json={
+                {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "operation": "govern",
                     "args": {
@@ -1496,10 +1483,7 @@ class CircuitRPCClient:
                     "fee_per_cost": self.fee_per_cost,
                 },
             )
-            if govern_response.is_error:
-                print(govern_response.content)
-                govern_response.raise_for_status()
-            bundle = SpendBundle.from_json_dict(govern_response.json()["bundle"])
+            bundle = SpendBundle.from_json_dict(govern_data["bundle"])
             sig_response = await self.sign_and_push(bundle)
             signed_bundle: SpendBundle = SpendBundle.from_json_dict(sig_response["bundle"])
             await self.wait_for_confirmation(signed_bundle)
@@ -1507,25 +1491,24 @@ class CircuitRPCClient:
 
     async def upkeep_announcers_penalize(self, coin_name=None):
         if coin_name is None:
-            response = await self.client.post("/announcers", json={"penalizable": True})
-            data = response.json()
+            data = self._expect_list(
+                await self._make_api_request("POST", "/announcers", {"penalizable": True}), "/announcers"
+            )
             if len(data) == 0:
                 return {"status": "failed", "error": "no penalizable announcer found"}
             coin_name = data[0]["name"]
 
-        response = await self.client.post(
+        data = await self._make_api_request(
+            "POST",
             f"/announcers/{coin_name}/",
-            json={
+            {
                 "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                 "operation": "penalize",
                 "args": {},
                 "fee_per_cost": self.fee_per_cost,
             },
         )
-        if response.is_error:
-            print(response.content)
-            response.raise_for_status()
-        bundle: SpendBundle = SpendBundle.from_json_dict(response.json())
+        bundle: SpendBundle = SpendBundle.from_json_dict(data)
         sig_response = await self.sign_and_push(bundle)
         signed_bundle: SpendBundle = SpendBundle.from_json_dict(sig_response["bundle"])
         await self.wait_for_confirmation(signed_bundle)
@@ -1599,46 +1582,38 @@ class CircuitRPCClient:
         if create_conditions:
             assert bill_coin_name is None, "Cannot create custom conditions and implement bill at the same time"
             print("Generating custom conditions for bill to launch recharge auction coin")
-            response = await self.client.post(
+            return await self._make_api_request(
+                "POST",
                 "/recharge_auctions/launch",
-                json={
+                {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "fee_per_cost": self.fee_per_cost,
                 },
             )
-            if response.is_error:
-                print(response.content)
-                response.raise_for_status()
-            return response.json()
         else:
             assert bill_coin_name is not None, "Must specify bill to implement when not creating custom conditions"
             print(f"Implementing bill {bill_coin_name} to launch recharge auction coin")
-            bill_response = await self.client.post(
+            bill_data = await self._make_api_request(
+                "POST",
                 "/bills/implement",
-                json={
+                {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "coin_name": bill_coin_name,
                     "fee_per_cost": self.fee_per_cost,
                 },
             )
-            if bill_response.is_error:
-                print(bill_response.content)
-                bill_response.raise_for_status()
-            print("Got bill", bill_response.content)
             print("Launching recharge coin")
-            implement_bundle = SpendBundle.from_json_dict(bill_response.json())
-            response = await self.client.post(
+            implement_bundle = SpendBundle.from_json_dict(bill_data)
+            data = await self._make_api_request(
+                "POST",
                 "/recharge_auctions/launch",
-                json={
+                {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "implement_bundle": implement_bundle.to_json_dict(),
                     "fee_per_cost": self.fee_per_cost,
                 },
             )
-            if response.is_error:
-                print(response.content)
-                response.raise_for_status()
-            bundle: SpendBundle = SpendBundle.from_json_dict(response.json()["bundle"])
+            bundle: SpendBundle = SpendBundle.from_json_dict(data["bundle"])
             sig_response = await self.sign_and_push(bundle)
             signed_bundle: SpendBundle = SpendBundle.from_json_dict(sig_response["bundle"])
             await self.wait_for_confirmation(signed_bundle)
@@ -1748,11 +1723,7 @@ class CircuitRPCClient:
         self, successor_launcher_id=None, create_conditions=False, bill_coin_name=None, byc_coin_name=None, label=None
     ):
         if not successor_launcher_id:
-            response = await self.client.post(
-                "/treasury",
-                json={},
-            )
-            data = response.json()
+            data = await self._make_api_request("POST", "/treasury", {})
             successor_launcher_id = data["treasury_coins"][0]["launcher_id"]
         else:
             successor_launcher_id = successor_launcher_id
@@ -1763,18 +1734,15 @@ class CircuitRPCClient:
                 f"Generating custom conditions for bill to launch treasury coin with {successor_launcher_id} "
                 f"as successor launcher ID"
             )
-            response = await self.client.post(
+            data = await self._make_api_request(
+                "POST",
                 "/treasury/launch",
-                json={
+                {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "successor_launcher_id": successor_launcher_id,
                     "fee_per_cost": self.fee_per_cost,
                 },
             )
-            if response.is_error:
-                print(response.content)
-                response.raise_for_status()
-            data = response.json()
             if label:
                 log.debug("Storing treasury launch byc coin %s with label %s", data["coin_name"], label)
                 with self.store.transaction() as store_data:
@@ -1796,23 +1764,23 @@ class CircuitRPCClient:
                 f"Implementing bill {bill_coin_name} to launch treasury coin with {successor_launcher_id} as "
                 f"successor launcher ID and byc_coin_name {byc_coin_name}"
             )
-            bill_response = await self.client.post(
+            print("Launching treasury coin with successor launcher ID", successor_launcher_id)
+            bill_data = await self._make_api_request(
+                "POST",
                 "/bills/implement",
-                json={
+                {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "coin_name": bill_coin_name,
                     "fee_per_cost": self.fee_per_cost,
                 },
             )
-            print("Launching treasury coin with successor launcher ID", successor_launcher_id)
-            if bill_response.is_error:
-                raise Exception(f"Failed to implement bill: {bill_response.status_code} {bill_response.text}")
-            bundle_dict = bill_response.json()["bundle"]
+            bundle_dict = bill_data["bundle"]
             implement_bundle = SpendBundle.from_json_dict(bundle_dict)
 
-            response = await self.client.post(
+            launch_data = await self._make_api_request(
+                "POST",
                 "/treasury/launch",
-                json={
+                {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "coin_name": byc_coin_name,
                     "fee_per_cost": self.fee_per_cost,
@@ -1820,9 +1788,7 @@ class CircuitRPCClient:
                     "ignore_coin_names": [x.name().hex() for x in implement_bundle.removals()],
                 },
             )
-            if response.is_error:
-                raise ValueError(response.content)
-            bundle_dict: SpendBundle = SpendBundle.from_json_dict(response.json()["bundle"])
+            bundle_dict: SpendBundle = SpendBundle.from_json_dict(launch_data["bundle"])
             main_bundle = SpendBundle.aggregate([implement_bundle, bundle_dict])
             sig_response = await self.sign_and_push(main_bundle)
             signed_bundle: SpendBundle = SpendBundle.from_json_dict(sig_response["bundle"])
@@ -1869,40 +1835,23 @@ class CircuitRPCClient:
         if not in_bad_debt:
             in_bad_debt = None
 
+        filters = {
+            "transferable_sf": transferable_stability_fees,
+            "liquidatable": liquidatable,
+            "startable": startable,
+            "restartable": restartable,
+            "in_liquidation": in_liquidation,
+            "biddable": biddable,
+            "in_bad_debt": in_bad_debt,
+            "seized": seized,
+            "nearing_liquidation": nearing_liquidation,
+        }
         if coin_name:
-            response = await self.client.post(
-                f"/vaults/{coin_name}/",
-                json={
-                    "transferable_sf": transferable_stability_fees,
-                    "liquidatable": liquidatable,
-                    "startable": startable,
-                    "restartable": restartable,
-                    "in_liquidation": in_liquidation,
-                    "biddable": biddable,
-                    "in_bad_debt": in_bad_debt,
-                    "seized": seized,
-                    "nearing_liquidation": nearing_liquidation,
-                },
-            )
-            return response.json()
+            # single vault → a dict (or None)
+            return await self._make_api_request("POST", f"/vaults/{coin_name}/", filters)
 
-        response = await self.client.post(
-            "/vaults",
-            json={
-                "transferable_sf": transferable_stability_fees,
-                "liquidatable": liquidatable,
-                "startable": startable,
-                "restartable": restartable,
-                "in_liquidation": in_liquidation,
-                "biddable": biddable,
-                "in_bad_debt": in_bad_debt,
-                "seized": seized,
-                "nearing_liquidation": nearing_liquidation,
-            },
-        )
-        # /vaults always returns a list; validate before iterating/sorting (this call
-        # bypasses _make_api_request, so an error body would otherwise slip through)
-        vaults = self._expect_list(response.json(), "/vaults")
+        # /vaults always returns a list; validate before iterating/sorting
+        vaults = self._expect_list(await self._make_api_request("POST", "/vaults", filters), "/vaults")
         if order_by == "collateral-ratio":
             return sorted(vaults, key=lambda x: x["collateral_ratio"])
         if order_by == "debt":
@@ -1919,50 +1868,38 @@ class CircuitRPCClient:
 
     async def upkeep_vaults_transfer(self, coin_name=None):
         if not coin_name:
-            response = await self.client.post(
-                "/vaults",
-                json={
-                    "seized": False,
-                },
+            vaults = self._expect_list(
+                await self._make_api_request("POST", "/vaults", {"seized": False}), "/vaults"
             )
-            vaults = self._expect_list(response.json(), "/vaults")
             coin_name = max(vaults, key=lambda x: x["stability_fees_to_transfer"])["name"]
 
-        response = await self.client.post(
+        data = await self._make_api_request(
+            "POST",
             "/vaults/transfer_stability_fees",
-            json={
+            {
                 "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                 "vault_name": coin_name,
                 "fee_per_cost": self.fee_per_cost,
             },
-            headers={"Content-Type": "application/json"},
         )
-        if response.is_error:
-            try:
-                log.warning(response.json().get("detail"))
-            except Exception:
-                log.error(response.content)
-            response.raise_for_status()
-        bundle: SpendBundle = SpendBundle.from_json_dict(response.json()["bundle"])
+        bundle: SpendBundle = SpendBundle.from_json_dict(data["bundle"])
         sig_response = await self.sign_and_push(bundle)
         signed_bundle: SpendBundle = SpendBundle.from_json_dict(sig_response["bundle"])
         await self.wait_for_confirmation(signed_bundle)
         return sig_response
 
     async def upkeep_vaults_liquidate(self, coin_name, target_puzzle_hash=None):
-        response = await self.client.post(
+        data = await self._make_api_request(
+            "POST",
             "/vaults/start_auction",
-            json={
+            {
                 "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                 "vault_name": coin_name,
                 "initiator_puzzle_hash": target_puzzle_hash,
                 "fee_per_cost": self.fee_per_cost,
             },
-            headers={"Content-Type": "application/json"},
         )
-        if response.is_error:
-            raise APIError(response.content)
-        bundle: SpendBundle = SpendBundle.from_json_dict(response.json())
+        bundle: SpendBundle = SpendBundle.from_json_dict(data)
         sig_response = await self.sign_and_push(bundle, tx_type="vault_liquidation")
         signed_bundle: SpendBundle = SpendBundle.from_json_dict(sig_response["bundle"])
         await self.wait_for_confirmation(signed_bundle)
@@ -1978,11 +1915,7 @@ class CircuitRPCClient:
         if info:
             # For info requests, just make the API call without processing transaction
             if amount is None:
-                response = await self.client.post(
-                    f"/vaults/{coin_name}/",
-                    json={},
-                )
-                data = response.json()
+                data = await self._make_api_request("POST", f"/vaults/{coin_name}/", {})
                 owed_to_initiator = data.get("initiator_incentive_balance") or 0
                 amount = data["debt_owed_to_vault"] + owed_to_initiator
 
@@ -1995,9 +1928,10 @@ class CircuitRPCClient:
 
         keeper_puzzle_hash = puzzle_hash_for_synthetic_public_key(self.synthetic_public_keys[0]).hex()
 
-        response = await self.client.post(
+        data = await self._make_api_request(
+            "POST",
             "/vaults/bid_auction",
-            json={
+            {
                 "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                 "vault_name": coin_name,
                 "amount": self._convert_number(amount, "MCAT"),
@@ -2007,31 +1941,25 @@ class CircuitRPCClient:
                 "fee_per_cost": self.fee_per_cost,
                 "ignore_coin_names": ignore_coin_names if ignore_coin_names else [],
             },
-            headers={"Content-Type": "application/json"},
         )
-        if response.is_error:
-            raise APIError(response.content)
-        bundle: SpendBundle = SpendBundle.from_json_dict(response.json())
+        bundle: SpendBundle = SpendBundle.from_json_dict(data)
         sig_response = await self.sign_and_push(bundle, tx_type="vault_bid")
         signed_bundle: SpendBundle = SpendBundle.from_json_dict(sig_response["bundle"])
         await self.wait_for_confirmation(signed_bundle)
         return sig_response
 
     async def upkeep_vaults_recover(self, coin_name, ignore_coin_names=None):
-        response = await self.client.post(
+        data = await self._make_api_request(
+            "POST",
             "/vaults/recover_bad_debt",
-            json={
+            {
                 "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                 "vault_name": coin_name,
                 "fee_per_cost": self.fee_per_cost,
                 "ignore_coin_names": ignore_coin_names,
             },
-            headers={"Content-Type": "application/json"},
         )
-        if response.is_error:
-            print(response.content)
-            response.raise_for_status()
-        bundle: SpendBundle = SpendBundle.from_json_dict(response.json())
+        bundle: SpendBundle = SpendBundle.from_json_dict(data)
         sig_response = await self.sign_and_push(bundle, tx_type="vault_bad_debt_recovery")
         signed_bundle: SpendBundle = SpendBundle.from_json_dict(sig_response["bundle"])
         await self.wait_for_confirmation(signed_bundle)
