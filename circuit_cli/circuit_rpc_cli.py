@@ -608,6 +608,18 @@ Use 'circuit-cli <command> -h' for detailed help on any command.
         help=f"List vaults nearing liquidation (coll ratio < liq ratio * {NEAR_LIQUIDATION_FACTOR}) that are not liquidatable yet",
     )
     upkeep_vaults_list_parser.add_argument(
+        "-c",
+        "--collateral",
+        action="store_true",
+        help="List only vaults that have collateral",
+    )
+    upkeep_vaults_list_parser.add_argument(
+        "-d",
+        "--debt",
+        action="store_true",
+        help="List only vaults that have debt",
+    )
+    upkeep_vaults_list_parser.add_argument(
         "-o",
         "--order-by",
         choices=["collateral-ratio", "debt", "collateral"],

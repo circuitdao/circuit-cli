@@ -1809,6 +1809,8 @@ class CircuitRPCClient:
         seized=False,
         not_seized=False,
         nearing_liquidation=False,
+        collateral=False,
+        debt=False,
         order_by=None,
     ):
         if not seized:
@@ -1852,6 +1854,11 @@ class CircuitRPCClient:
 
         # /vaults always returns a list; validate before iterating/sorting
         vaults = self._expect_list(await self._make_api_request("POST", "/vaults", filters), "/vaults")
+        # client-side filters, applied on top of any server-side filters above
+        if collateral:
+            vaults = [v for v in vaults if v["collateral"] > 0]
+        if debt:
+            vaults = [v for v in vaults if v["debt"] > 0]
         if order_by == "collateral-ratio":
             return sorted(vaults, key=lambda x: x["collateral_ratio"])
         if order_by == "debt":
