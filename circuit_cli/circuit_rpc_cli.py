@@ -401,12 +401,16 @@ Use 'circuit-cli <command> -h' for detailed help on any command.
     upkeep_recharge_start_parser = upkeep_recharge_subparsers.add_parser(
         "start", help="Start a recharge auction", description="Starts a recharge auction."
     )
-    upkeep_recharge_start_parser.add_argument("coin_name", type=str, help="Name of recharge auction coin")
+    upkeep_recharge_start_parser.add_argument(
+        "coin_name", type=str, help="Name or launcher ID of recharge auction coin"
+    )
     # bid
     upkeep_recharge_bid_parser = upkeep_recharge_subparsers.add_parser(
         "bid", help="Bid in a recharge auction", description="Submits a bid in a recharge auction."
     )
-    upkeep_recharge_bid_parser.add_argument("coin_name", type=str, help="Name of recharge auction coin")
+    upkeep_recharge_bid_parser.add_argument(
+        "coin_name", type=str, help="Name or launcher ID of recharge auction coin"
+    )
     upkeep_recharge_bid_parser.add_argument(
         "amount",  # "BYC_AMOUNT",
         nargs="?",
@@ -439,7 +443,9 @@ Use 'circuit-cli <command> -h' for detailed help on any command.
     upkeep_recharge_settle_parser = upkeep_recharge_subparsers.add_parser(
         "settle", help="Settle a recharge auction", description="Settles a recharge auction."
     )
-    upkeep_recharge_settle_parser.add_argument("coin_name", type=str, help="Name of recharge auction coin")
+    upkeep_recharge_settle_parser.add_argument(
+        "coin_name", type=str, help="Name or launcher ID of recharge auction coin"
+    )
 
     ## surplus auctions ##
     upkeep_surplus_parser = upkeep_subparsers.add_parser(
@@ -458,7 +464,9 @@ Use 'circuit-cli <command> -h' for detailed help on any command.
     upkeep_surplus_bid_parser = upkeep_surplus_subparsers.add_parser(
         "bid", help="Bid in a surplus auction", description="Submits a bid in a surplus auction."
     )
-    upkeep_surplus_bid_parser.add_argument("coin_name", type=str, help="Name of surplus auction coin")
+    upkeep_surplus_bid_parser.add_argument(
+        "coin_name", type=str, help="Name or launcher ID of surplus auction coin"
+    )
     upkeep_surplus_bid_parser.add_argument(
         "amount", nargs="?", type=float, default=None, help="Amount of CRT to bid. Optional when -i option is set"
     )
@@ -475,7 +483,9 @@ Use 'circuit-cli <command> -h' for detailed help on any command.
     upkeep_surplus_settle_parser = upkeep_surplus_subparsers.add_parser(
         "settle", help="Settle a surplus auction", description="Settles a surplus auction."
     )
-    upkeep_surplus_settle_parser.add_argument("coin_name", type=str, help="Name of surplus auction coin")
+    upkeep_surplus_settle_parser.add_argument(
+        "coin_name", type=str, help="Name or launcher ID of surplus auction coin"
+    )
 
     ## treasury ##
     upkeep_treasury_parser = upkeep_subparsers.add_parser(

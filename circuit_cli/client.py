@@ -1574,6 +1574,27 @@ class CircuitRPCClient:
         return await self._process_transaction("/registry/distribute_rewards", payload)
 
     ## Recharge auction ##
+    async def _resolve_auction_coin(self, coin_or_launcher_id, lister, kind):
+        """Accept an auction's current coin name OR its (stable) launcher ID and
+        return the current coin name to operate on.
+
+        An auction keeps one launcher ID across its whole lifecycle, but its coin
+        name changes on every spend (each bid mints a new coin). We look the given
+        id up in the list endpoint: if it matches a launcher ID we map it to that
+        auction's current coin; otherwise it is already a coin name and passes
+        through unchanged.
+        """
+        target = coin_or_launcher_id.lower().removeprefix("0x")
+        auctions = await lister()
+        matches = [a for a in auctions if str(a.get("launcher_id", "")).lower().removeprefix("0x") == target]
+        if len(matches) > 1:
+            raise ValueError(
+                f"Multiple {kind} auctions match launcher ID {coin_or_launcher_id}; pass the coin name instead"
+            )
+        if matches:
+            return matches[0]["name"]
+        return coin_or_launcher_id
+
     async def upkeep_recharge_list(self):
         """List all active recharge auctions."""
         return self._expect_list(await self._make_api_request("POST", "/recharge_auctions", {}), "/recharge_auctions")
@@ -1620,7 +1641,8 @@ class CircuitRPCClient:
             return sig_response
 
     async def upkeep_recharge_start(self, coin_name):
-        """Start a recharge auction for the specified auction coin."""
+        """Start a recharge auction for the specified auction coin (name or launcher ID)."""
+        coin_name = await self._resolve_auction_coin(coin_name, self.upkeep_recharge_list, "recharge")
         payload = self._build_transaction_payload({"operation": "start", "args": {}})
         return await self._process_transaction(f"/recharge_auctions/{coin_name}/", payload)
 
@@ -1635,12 +1657,13 @@ class CircuitRPCClient:
         """Place a bid in a recharge auction.
 
         Args:
-            coin_name: The recharge auction coin to bid on.
+            coin_name: The recharge auction coin to bid on (current coin name or launcher ID).
             amount: Amount of BYC to bid (float; converted to mCAT units).
             crt: Optional CRT amount to include (float; converted to mCAT units).
             target_puzzle_hash: Optional target puzzle hash for proceeds.
             info: If True, return only informational data without broadcasting.
         """
+        coin_name = await self._resolve_auction_coin(coin_name, self.upkeep_recharge_list, "recharge")
         args = {
             "byc_amount": self._convert_number(amount, "MCAT"),
             "crt_amount": self._convert_number(crt, "MCAT", round_up=True),
@@ -1656,7 +1679,8 @@ class CircuitRPCClient:
         return await self._process_transaction(f"/recharge_auctions/{coin_name}/", payload)
 
     async def upkeep_recharge_settle(self, coin_name):
-        """Settle a completed recharge auction, finalizing outcomes."""
+        """Settle a completed recharge auction (coin name or launcher ID), finalizing outcomes."""
+        coin_name = await self._resolve_auction_coin(coin_name, self.upkeep_recharge_list, "recharge")
         payload = self._build_transaction_payload({"operation": "settle", "args": {}})
         return await self._process_transaction(f"/recharge_auctions/{coin_name}/", payload)
 
@@ -1674,13 +1698,14 @@ class CircuitRPCClient:
         """Place a bid in a surplus auction.
 
         Args:
-            coin_name: The surplus auction coin to bid on.
+            coin_name: The surplus auction coin to bid on (current coin name or launcher ID).
             amount: Amount of CRT to bid (float; converted to mCAT units).
             target_puzzle_hash: Optional target puzzle hash for proceeds.
             info: If True, return only informational data without broadcasting.
         """
         if not info:
             assert amount is not None
+        coin_name = await self._resolve_auction_coin(coin_name, self.upkeep_surplus_list, "surplus")
 
         args = {
             "amount": self._convert_number(amount, "MCAT"),
@@ -1696,7 +1721,8 @@ class CircuitRPCClient:
         return await self._process_transaction(f"/surplus_auctions/{coin_name}/", payload)
 
     async def upkeep_surplus_settle(self, coin_name: str):
-        """Settle a completed surplus auction, finalizing distribution."""
+        """Settle a completed surplus auction (coin name or launcher ID), finalizing distribution."""
+        coin_name = await self._resolve_auction_coin(coin_name, self.upkeep_surplus_list, "surplus")
         payload = self._build_transaction_payload({"operation": "settle", "args": {}})
         return await self._process_transaction(f"/surplus_auctions/{coin_name}/", payload)
 
