@@ -670,7 +670,15 @@ Use 'circuit-cli <command> -h' for detailed help on any command.
 
     # bid #
     upkeep_vaults_bid_parser = upkeep_vaults_subparsers.add_parser(
-        "bid", help="Bid in a liquidation auction", description="Submits a bid in a liquidation auction."
+        "bid",
+        help="Bid in a liquidation auction",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=(
+            "Submits a bid in a liquidation auction.\n\n"
+            "When -i is specified, valid bid amounts are those between min_byc_amount_to_bid "
+            "and max_byc_amount_to_bid inclusive, except for amounts in "
+            "forbidden_byc_amount_to_bid_range (if not null)."
+        ),
     )
     upkeep_vaults_bid_parser.add_argument("coin_name", type=str, help="Name of vault in liquidation")
     upkeep_vaults_bid_parser.add_argument(

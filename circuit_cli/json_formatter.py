@@ -176,7 +176,14 @@ class CircuitJSONFormatter:
             formatted_key = self._format_key_name(key)
             formatted_value = self._format_value(key, value, indent + 1)
 
-            if isinstance(value, (dict, list)) and value:
+            # BYC bid-amount ranges are a (lo, hi) pair rendered inline (see _format_value),
+            # not a nested list, so keep them on the same line as the key.
+            is_byc_range = (
+                key.lower().endswith("byc_amount_to_bid_range")
+                and isinstance(value, (list, tuple))
+                and len(value) == 2
+            )
+            if isinstance(value, (dict, list)) and value and not is_byc_range:
                 # Add a blank line before nested objects for readability
                 if lines and lines[-1] != "":
                     lines.append("")
@@ -265,6 +272,16 @@ class CircuitJSONFormatter:
 
         # Handle primitive values with context-aware formatting
         key_lower = key.lower()
+
+        # BYC bid-amount ranges (e.g. forbidden_byc_amount_to_bid_range) arrive as a (lo, hi)
+        # pair. Render it inline with a mBYC -> BYC conversion, like the scalar BYC fields,
+        # instead of the default vertical [0]/[1] list (which would skip the conversion).
+        if (
+            key_lower.endswith("byc_amount_to_bid_range")
+            and isinstance(value, (list, tuple))
+            and len(value) == 2
+        ):
+            return self._format_byc_range(value)
 
         # Handle nested structures
         if isinstance(value, dict):
@@ -422,6 +439,14 @@ class CircuitJSONFormatter:
         if self.use_color and self.colors.get("dim"):
             aux = f"{self.colors['dim']}{aux}{self.colors['reset']}"
         return f"{value:,} mBYC {aux}"
+
+    def _format_byc_range(self, value: Union[list, tuple]) -> str:
+        """Format an inclusive (lo, hi) mBYC bid-amount range as one converted line."""
+        lo, hi = value
+        aux = f"({lo/self.MCAT_PRECISION:,.3f} – {hi/self.MCAT_PRECISION:,.3f} BYC)"
+        if self.use_color and self.colors.get("dim"):
+            aux = f"{self.colors['dim']}{aux}{self.colors['reset']}"
+        return f"{lo:,} – {hi:,} mBYC {aux}"
 
     def _format_crt_amount(self, key: str, value: Union[int, float]) -> str:
         """Format CRT amount fields with appropriate units."""
