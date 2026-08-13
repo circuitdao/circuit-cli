@@ -1838,6 +1838,7 @@ class CircuitRPCClient:
         collateral=False,
         debt=False,
         order_by=None,
+        reverse=False,
     ):
         if not seized:
             if not not_seized:
@@ -1885,19 +1886,30 @@ class CircuitRPCClient:
             vaults = [v for v in vaults if v["collateral"] > 0]
         if debt:
             vaults = [v for v in vaults if v["debt"] > 0]
+        # collateral_ratio comes back as a float, or as the string "inf"/"-inf"/"nan" (JSON can't
+        # carry those floats) -- a debt-free vault is "inf". Coerce to a number so mixed values sort.
+        def _cr(v):
+            r = v["collateral_ratio"]
+            r = float(r) if isinstance(r, str) else r
+            return r if r == r else float("inf")  # NaN -> treat as infinite (debt-free-like)
+
+        # Pick the sort key and its default direction (desc = highest first) from -o/--order-by
+        # or, failing that, the active filters. -R/--reverse then flips that direction.
         if order_by == "collateral-ratio":
-            return sorted(vaults, key=lambda x: x["collateral_ratio"])
-        if order_by == "debt":
-            return sorted(vaults, key=lambda x: x["debt"], reverse=True)
-        if order_by == "collateral":
-            return sorted(vaults, key=lambda x: x["collateral"], reverse=True)
-        if transferable_stability_fees:
-            return sorted(vaults, key=lambda x: x["stability_fees_to_transfer"], reverse=True)
-        if nearing_liquidation:
-            return sorted(vaults, key=lambda x: x["collateral_ratio"])
-        if seized or liquidatable or startable or in_liquidation or biddable or restartable or in_bad_debt:
-            return sorted(vaults, key=lambda x: x["debt"], reverse=True)
-        return sorted(vaults, key=lambda x: x["collateral"], reverse=True)
+            key, desc = _cr, False
+        elif order_by == "debt":
+            key, desc = (lambda x: x["debt"]), True
+        elif order_by == "collateral":
+            key, desc = (lambda x: x["collateral"]), True
+        elif transferable_stability_fees:
+            key, desc = (lambda x: x["stability_fees_to_transfer"]), True
+        elif nearing_liquidation:
+            key, desc = _cr, False
+        elif seized or liquidatable or startable or in_liquidation or biddable or restartable or in_bad_debt:
+            key, desc = (lambda x: x["debt"]), True
+        else:
+            key, desc = (lambda x: x["collateral"]), True
+        return sorted(vaults, key=key, reverse=(desc != reverse))
 
     async def upkeep_vaults_transfer(self, coin_name=None):
         if not coin_name:

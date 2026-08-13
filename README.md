@@ -255,7 +255,8 @@ Options:
 
 ```bash
 # List all vaults in protocol
-circuit-cli upkeep vaults list [COIN_NAME] [-s] [-n]
+circuit-cli upkeep vaults list [COIN_NAME] [-s] [-n] [-o ORDER_BY] [-R]
+# -o/--order-by: collateral-ratio | debt | collateral ; -R/--reverse reverses that ordering
 
 # Transfer stability fees from vault to treasury
 circuit-cli upkeep vaults transfer [COIN_NAME]
