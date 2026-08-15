@@ -3,6 +3,8 @@
 A comprehensive CLI tool to manage your Circuit collateral vault, savings, and perform protocol/DAO upkeep for the
 Circuit protocol on Chia blockchain.
 
+**Note**: For Windows users there is also a third-party PowerShell module available: https://github.com/AbandonedLand/CircuitSage
+
 ## About Circuit
 
 Circuit is a decentralized autonomous organization (DAO) on the Chia blockchain that provides a stablecoin protocol. The
