@@ -132,7 +132,7 @@ max = "10_000_000"
 min = "10_000_000"
 max = "100_000_000"
 
-[statutes.TREASURY_MINIMUM_DELTA]
+[statutes.TREASURY_DELTA_MINIMUM]
 min = "5_000"
 max = "50_000"
 
