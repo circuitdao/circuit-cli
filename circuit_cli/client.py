@@ -1822,6 +1822,50 @@ class CircuitRPCClient:
             return sig_response
 
     ## Vaults ##
+    @staticmethod
+    def _summarize_vaults(vaults):
+        """Totals across vaults, split by the three states a vault can be in.
+
+        The split is exhaustive and non-overlapping: the driver defines in_liquidation as
+        "auction underway AND not in bad debt", and seized as "in liquidation or in bad debt",
+        so every vault lands in exactly one of the three buckets and the subtotals add up.
+
+        A seized vault reports its auction balances in the principal and stability_fees
+        fields (see VaultInfoOutput). For principal that is the same quantity under another
+        name: vault_keeper_start_auction.clsp sets byc_to_melt_balance = PRINCIPAL, so it is
+        principal still outstanding and totalling it across buckets is apples to apples.
+
+        Accrued fees is NOT one quantity across the buckets, which is why it is reported as
+        "accrued fees" rather than "accrued stability fees":
+
+          * not seized -- accrued stability fees only.
+          * seized -- accrued stability fees PLUS the liquidation penalty, less the incentive
+            carved out for whoever started the auction. byc_to_treasury_balance is
+            max(0, total_fees - initiator_incentive), and total_fees is stability fees plus
+            the penalty (vault.clib calculate-total-fees).
+
+        Debt is the vault's full debt, the same figure `vaults list` reports per vault, so the
+        summary reconciles with it. For a seized vault that includes initiator_incentive_balance
+        on top of principal and accrued fees, so principal + accrued_fees == debt holds in the
+        not_seized bucket only; elsewhere the difference is the initiator's incentive.
+        """
+
+        def totals(subset):
+            return {
+                "vaults": len(subset),
+                "collateral": sum(v["collateral"] for v in subset),
+                "debt": sum(v["debt"] for v in subset),
+                "principal": sum(v["principal"] for v in subset),
+                "accrued_fees": sum(v["stability_fees"] for v in subset),
+            }
+
+        return {
+            "all_vaults": totals(vaults),
+            "not_seized": totals([v for v in vaults if not v["seized"]]),
+            "in_liquidation": totals([v for v in vaults if v["in_liquidation"]]),
+            "in_bad_debt": totals([v for v in vaults if v["in_bad_debt"]]),
+        }
+
     async def upkeep_vaults_list(
         self,
         coin_name=None,
@@ -1839,6 +1883,7 @@ class CircuitRPCClient:
         debt=False,
         order_by=None,
         reverse=False,
+        summary=False,
     ):
         if not seized:
             if not not_seized:
@@ -1877,7 +1922,10 @@ class CircuitRPCClient:
         }
         if coin_name:
             # single vault → a dict (or None)
-            return await self._make_api_request("POST", f"/vaults/{coin_name}/", filters)
+            vault = await self._make_api_request("POST", f"/vaults/{coin_name}/", filters)
+            if summary:
+                return self._summarize_vaults([vault] if vault else [])
+            return vault
 
         # /vaults always returns a list; validate before iterating/sorting
         vaults = self._expect_list(await self._make_api_request("POST", "/vaults", filters), "/vaults")
@@ -1886,6 +1934,9 @@ class CircuitRPCClient:
             vaults = [v for v in vaults if v["collateral"] > 0]
         if debt:
             vaults = [v for v in vaults if v["debt"] > 0]
+        if summary:
+            # summarises whatever the filters above selected; ordering is irrelevant to sums
+            return self._summarize_vaults(vaults)
         # collateral_ratio comes back as a float, or as the string "inf"/"-inf"/"nan" (JSON can't
         # carry those floats) -- a debt-free vault is "inf". Coerce to a number so mixed values sort.
         def _cr(v):

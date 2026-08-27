@@ -11,6 +11,9 @@ from typing import Any, Dict, List, Union
 
 PRICE_PRECISION = 100
 
+# Buckets of the `upkeep vaults list -S` summary, in the order they are read
+VAULT_SUMMARY_SECTIONS = ["all_vaults", "not_seized", "in_liquidation", "in_bad_debt"]
+
 
 class CircuitJSONFormatter:
     """Formats JSON responses from CircuitRPCClient in a human-readable way."""
@@ -43,6 +46,9 @@ class CircuitJSONFormatter:
             r"^treasury_balance$",
             r"^savings_balance$",
             r"^accrued_interest$",
+            # vault summary total; without this the xch pattern ".*fee.*" would claim it,
+            # since there is no longer a "stability" in the name to exclude it
+            r"^accrued_fees$",
         ]
 
         self.crt_patterns = [
@@ -583,6 +589,18 @@ class CircuitJSONFormatter:
 
         sorted_keys = []
         remaining_keys = list(keys)
+
+        if all(key in keys for key in VAULT_SUMMARY_SECTIONS):
+            # vault summary (upkeep vaults list -S): keep the buckets in narrative order --
+            # the total first, then the three states -- instead of alphabetical. Also stops
+            # "in_liquidation" being promoted by the "id" substring in the priority loop below.
+            return VAULT_SUMMARY_SECTIONS + sorted(set(keys) - set(VAULT_SUMMARY_SECTIONS))
+
+        summary_fields = ["collateral", "debt", "principal", "accrued_fees", "vaults"]
+        if all(key in keys for key in summary_fields):
+            # the totals within one summary bucket, in the order they are read rather than
+            # alphabetically (which would lead with the accrued fees)
+            return summary_fields + sorted(set(keys) - set(summary_fields))
 
         if all(key in keys for key in constraint_keys):
             # we are dealing with a statute

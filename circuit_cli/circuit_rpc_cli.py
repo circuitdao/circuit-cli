@@ -643,6 +643,14 @@ Use 'circuit-cli <command> -h' for detailed help on any command.
         action="store_true",
         help="Reverse the default or -o/--order-by ordering",
     )
+    upkeep_vaults_list_parser.add_argument(
+        "-S",
+        "--summary",
+        action="store_true",
+        help="Show totals (collateral, debt, principal, accrued fees) instead of the "
+        "vaults themselves, with subtotals for vaults that are not seized, in liquidation, and "
+        "in bad debt. Respects all other filters",
+    )
 
     # transfer #
     upkeep_vaults_transfer_parser = upkeep_vaults_subparsers.add_parser(
