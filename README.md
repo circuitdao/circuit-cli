@@ -253,6 +253,16 @@ Options:
   --offer-expiry-seconds SEC  Offer expiry time (default: 300)
 ```
 
+#### Savings Vault Monitoring (Keeper Operations)
+
+```bash
+# List all savings vaults in protocol
+circuit-cli upkeep savings list [-o ORDER_BY] [-R] [-S]
+# -o/--order-by: savings (default) | principal | accrued-interest ; highest first in every case
+# -R/--reverse reverses that ordering
+# -S/--summary: totals across all savings vaults instead of the vaults themselves
+```
+
 #### Vault Management (Keeper Operations)
 
 ```bash

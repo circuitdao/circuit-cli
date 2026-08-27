@@ -45,6 +45,7 @@ class CircuitJSONFormatter:
             r"^(min|max)_coin_amount$",
             r"^treasury_balance$",
             r"^savings_balance$",
+            r"^savings$",
             r"^accrued_interest$",
             # vault summary total; without this the xch pattern ".*fee.*" would claim it,
             # since there is no longer a "stability" in the name to exclude it
@@ -595,6 +596,11 @@ class CircuitJSONFormatter:
             # the total first, then the three states -- instead of alphabetical. Also stops
             # "in_liquidation" being promoted by the "id" substring in the priority loop below.
             return VAULT_SUMMARY_SECTIONS + sorted(set(keys) - set(VAULT_SUMMARY_SECTIONS))
+
+        savings_summary_fields = ["savings", "principal", "accrued_interest", "vaults"]
+        if all(key in keys for key in savings_summary_fields):
+            # savings summary bucket: the total first, then what it is made of
+            return savings_summary_fields + sorted(set(keys) - set(savings_summary_fields))
 
         summary_fields = ["collateral", "debt", "principal", "accrued_fees", "vaults"]
         if all(key in keys for key in summary_fields):

@@ -543,6 +543,36 @@ Use 'circuit-cli <command> -h' for detailed help on any command.
         help="Tag this coin with a label that can be used to identify it in other operations",
     )
 
+    ## savings ##
+    upkeep_savings_parser = upkeep_subparsers.add_parser("savings", help="Monitor savings vaults")
+    upkeep_savings_subparsers = upkeep_savings_parser.add_subparsers(dest="subaction")
+
+    # list #
+    upkeep_savings_list_parser = upkeep_savings_subparsers.add_parser(
+        "list", help="List all savings vaults", description="Shows information on all savings vaults."
+    )
+    upkeep_savings_list_parser.add_argument(
+        "-o",
+        "--order-by",
+        choices=["savings", "principal", "accrued-interest"],
+        default=None,
+        help="Order savings vaults by 'savings' (principal + accrued interest, the default), "
+        "'principal', or 'accrued-interest'. Highest first in every case",
+    )
+    upkeep_savings_list_parser.add_argument(
+        "-R",
+        "--reverse",
+        action="store_true",
+        help="Reverse the default or -o/--order-by ordering",
+    )
+    upkeep_savings_list_parser.add_argument(
+        "-S",
+        "--summary",
+        action="store_true",
+        help="Show totals (principal, accrued interest, savings) across all savings vaults "
+        "instead of the vaults themselves",
+    )
+
     ## vaults ##
     upkeep_vaults_parser = upkeep_subparsers.add_parser(
         "vaults", help="Manage insufficiently collateralized debt positions"

@@ -1821,6 +1821,27 @@ class CircuitRPCClient:
             await self.wait_for_confirmation(signed_bundle)
             return sig_response
 
+    ## Savings ##
+    async def upkeep_savings_list(self, order_by=None, reverse=False, summary=False):
+        vaults = self._expect_list(
+            await self._make_api_request("POST", "/savings/list", {}), "/savings/list"
+        )
+        if summary:
+            return {
+                "all_savings_vaults": {
+                    "principal": sum(v["principal"] for v in vaults),
+                    "accrued_interest": sum(v["accrued_interest"] for v in vaults),
+                    "savings": sum(v["savings"] for v in vaults),
+                    "vaults": len(vaults),
+                }
+            }
+        # savings == principal + accrued interest; highest first for every key, -R flips it
+        key = {
+            "principal": lambda x: x["principal"],
+            "accrued-interest": lambda x: x["accrued_interest"],
+        }.get(order_by, lambda x: x["savings"])
+        return sorted(vaults, key=key, reverse=not reverse)
+
     ## Vaults ##
     @staticmethod
     def _summarize_vaults(vaults):
