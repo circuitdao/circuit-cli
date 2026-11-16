@@ -1822,10 +1822,44 @@ class CircuitRPCClient:
             return sig_response
 
     ## Savings ##
-    async def upkeep_savings_list(self, order_by=None, reverse=False, summary=False):
-        vaults = self._expect_list(
-            await self._make_api_request("POST", "/savings/list", {}), "/savings/list"
+    @staticmethod
+    def _is_savings_list_unsupported(response: Optional[httpx.Response]) -> bool:
+        """True if the server predates the /savings/list endpoint (added in backend 5.1.0).
+
+        An older backend has no /savings/list route, so FastAPI matches the request to
+        /savings/{vault_operation} with vault_operation="list" and rejects our empty body
+        with a 422 for fields that operation requires (amount, treasury_withdraw_amount).
+        The real endpoint's body (SavingsListInput) has only optional fields, so a
+        "missing field" 422 cannot come from it. 404/405 cover a server without the
+        catch-all route.
+        """
+        if response is None:
+            return False
+        if response.status_code in (404, 405):
+            return True
+        if response.status_code != 422:
+            return False
+        try:
+            detail = response.json().get("detail")
+        except Exception:
+            return False
+        return isinstance(detail, list) and any(
+            isinstance(d, dict) and d.get("type") == "missing" and list(d.get("loc", []))[:1] == ["body"]
+            for d in detail
         )
+
+    async def upkeep_savings_list(self, order_by=None, reverse=False, summary=False):
+        try:
+            data = await self._make_api_request("POST", "/savings/list", {})
+        except APIError as e:
+            if self._is_savings_list_unsupported(e.response):
+                raise APIError(
+                    f"The server at {self.base_url} does not support /savings/list yet. "
+                    "`upkeep savings list` needs a backend running circuit 5.1.0 or later.",
+                    e.response,
+                ) from e
+            raise
+        vaults = self._expect_list(data, "/savings/list")
         if summary:
             return {
                 "all_savings_vaults": {

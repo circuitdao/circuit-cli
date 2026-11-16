@@ -6,7 +6,7 @@ import os
 import sys
 
 import httpx
-from circuit_cli.client import CircuitRPCClient
+from circuit_cli.client import APIError, CircuitRPCClient
 from circuit_cli.persistence import CIRCUIT_DIR
 
 log = logging.getLogger(__name__)
@@ -1425,6 +1425,10 @@ To get paid a non-default amount of interest, specify the desired value via INTE
         parser.print_help()
     except httpx.HTTPStatusError as err:
         print(err.args[0])
+    except APIError as err:
+        # An API error is an expected outcome, not a crash: report it without a traceback.
+        log.error(str(err))
+        sys.exit(1)
     except:
         log.exception("Unexpected error")
 
