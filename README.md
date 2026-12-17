@@ -326,10 +326,10 @@ circuit-cli upkeep registry show
 # Distribute CRT rewards to announcers
 circuit-cli upkeep registry reward [-t PUZZLE_HASH] [-i]
 
-# Manage announcer approvals
+# Manage announcer activation
 circuit-cli upkeep announcers list [COIN_NAME] [-p] [-v]
-circuit-cli upkeep announcers approve COIN_NAME [-c] [-b BILL_COIN_NAME]
-circuit-cli upkeep announcers disapprove COIN_NAME [-c] [-b BILL_COIN_NAME]
+circuit-cli upkeep announcers activate COIN_NAME [-c] [-b BILL_COIN_NAME]
+circuit-cli upkeep announcers deactivate COIN_NAME [-c] [-b BILL_COIN_NAME]
 circuit-cli upkeep announcers penalize [COIN_NAME]
 ```
 
@@ -425,8 +425,8 @@ circuit-cli upkeep liquidator \
 # 1. Launch announcer with initial price
 circuit-cli announcer launch 25.50
 
-# 2. Get it approved through governance
-circuit-cli upkeep announcers approve YOUR_ANNOUNCER_COIN
+# 2. Get it activated through governance
+circuit-cli upkeep announcers activate YOUR_ANNOUNCER_COIN
 
 # 3. Register for rewards
 circuit-cli announcer register

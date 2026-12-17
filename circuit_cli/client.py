@@ -1384,7 +1384,7 @@ class CircuitRPCClient:
         """Release the store lock."""
         self.store.unlock()
 
-    async def upkeep_announcers_approve(self, coin_name=None, create_conditions=False, bill_coin_name=None, label=None):
+    async def upkeep_announcers_activate(self, coin_name=None, create_conditions=False, bill_coin_name=None, label=None):
         assert create_conditions or bill_coin_name is not None, "Must specify either -c or -b option"
 
         if create_conditions:
@@ -1440,12 +1440,12 @@ class CircuitRPCClient:
             await self.wait_for_confirmation(signed_bundle)
             return sig_response
 
-    async def upkeep_announcers_disapprove(self, coin_name, create_conditions=False, bill_coin_name=None):
+    async def upkeep_announcers_deactivate(self, coin_name, create_conditions=False, bill_coin_name=None):
         assert create_conditions or bill_coin_name is not None, "Must specify either -c or -b option"
 
         if create_conditions:
             assert bill_coin_name is None, "Cannot create custom conditions and implement bill at the same time"
-            print(f"Generating custom conditions for bill to disapprove announcer {coin_name}")
+            print(f"Generating custom conditions for bill to deactivate announcer {coin_name}")
             return await self._make_api_request(
                 "POST",
                 f"/announcers/{coin_name}/",
@@ -1457,7 +1457,7 @@ class CircuitRPCClient:
                 },
             )
         else:
-            print(f"Implementing bill {bill_coin_name} to disapprove announcer {coin_name}")
+            print(f"Implementing bill {bill_coin_name} to deactivate announcer {coin_name}")
             bill_response_dict = await self._make_api_request(
                 "POST",
                 "/bills/implement",

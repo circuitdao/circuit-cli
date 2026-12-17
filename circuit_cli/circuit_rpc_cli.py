@@ -231,41 +231,41 @@ Use 'circuit-cli <command> -h' for detailed help on any command.
     upkeep_announcers_list_parser.add_argument(
         "--incl-spent", action="store_true", help="Include spent announcer coins"
     )
-    upkeep_announcers_approve_parser = upkeep_announcers_subparsers.add_parser(
-        "approve",
-        help="Approve an announcer",
-        description="Approves an announcer to be used for oracle price updates.",
+    upkeep_announcers_activate_parser = upkeep_announcers_subparsers.add_parser(
+        "activate",
+        help="Activate an announcer",
+        description="Activates an announcer to be used for oracle price updates.",
     )
-    upkeep_announcers_approve_parser.add_argument("coin_name", type=str, help="Name or launcher ID of announcer")
-    upkeep_announcers_approve_parser.add_argument(
+    upkeep_announcers_activate_parser.add_argument("coin_name", type=str, help="Name or launcher ID of announcer")
+    upkeep_announcers_activate_parser.add_argument(
         "-c",
         "--create-conditions",
         action="store_true",
-        help="Create custom conditions for bill to approve announcer",
+        help="Create custom conditions for bill to activate announcer",
     )
-    upkeep_announcers_approve_parser.add_argument(
+    upkeep_announcers_activate_parser.add_argument(
         "-b",
         "--bill-coin-name",
         type=str,
-        help="Implement previously proposed bill to approve announcer",
+        help="Implement previously proposed bill to activate announcer",
     )
-    upkeep_announcers_disapprove_parser = upkeep_announcers_subparsers.add_parser(
-        "disapprove",
-        help="Disapprove an announcer",
-        description="Disapproves an announcer so that it can no longer be used for oracle price updates.",
+    upkeep_announcers_deactivate_parser = upkeep_announcers_subparsers.add_parser(
+        "deactivate",
+        help="Deactivate an announcer",
+        description="Deactivates an announcer so that it can no longer be used for oracle price updates.",
     )
-    upkeep_announcers_disapprove_parser.add_argument("coin_name", type=str, help="Name or launcher ID of announcer")
-    upkeep_announcers_disapprove_parser.add_argument(
+    upkeep_announcers_deactivate_parser.add_argument("coin_name", type=str, help="Name or launcher ID of announcer")
+    upkeep_announcers_deactivate_parser.add_argument(
         "-c",
         "--create-conditions",
         action="store_true",
-        help="Create custom conditions for bill to disapprove announcer",
+        help="Create custom conditions for bill to deactivate announcer",
     )
-    upkeep_announcers_disapprove_parser.add_argument(
+    upkeep_announcers_deactivate_parser.add_argument(
         "-b",
         "--bill-coin-name",
         type=str,
-        help="Implement previously proposed bill to disapprove announcer",
+        help="Implement previously proposed bill to deactivate announcer",
     )
     upkeep_announcers_penalize_parser = upkeep_announcers_subparsers.add_parser(
         "penalize",
