@@ -267,6 +267,14 @@ Use 'circuit-cli <command> -h' for detailed help on any command.
         type=str,
         help="Implement previously proposed bill to deactivate announcer",
     )
+    upkeep_announcers_deactivate_parser.add_argument(
+        "-p",
+        "--penalty-bps",
+        type=int,
+        default=None,
+        help="Penalty in BPS of the announcer's deposit, fixed in the bill's custom conditions (with -c). "
+        "At most Statute ANNOUNCER_DEACTIVATION_MAXIMUM_PENALTY_BPS. Default 0",
+    )
     upkeep_announcers_penalize_parser = upkeep_announcers_subparsers.add_parser(
         "penalize",
         help="Penalize an announcer",

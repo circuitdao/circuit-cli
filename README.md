@@ -329,7 +329,7 @@ circuit-cli upkeep registry reward [-t PUZZLE_HASH] [-i]
 # Manage announcer activation
 circuit-cli upkeep announcers list [COIN_NAME] [-p] [-v]
 circuit-cli upkeep announcers activate COIN_NAME [-c] [-b BILL_COIN_NAME]
-circuit-cli upkeep announcers deactivate COIN_NAME [-c] [-b BILL_COIN_NAME]
+circuit-cli upkeep announcers deactivate COIN_NAME [-c [-p PENALTY_BPS]] [-b BILL_COIN_NAME]
 circuit-cli upkeep announcers penalize [COIN_NAME]
 ```
 

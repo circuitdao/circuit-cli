@@ -1440,19 +1440,23 @@ class CircuitRPCClient:
             await self.wait_for_confirmation(signed_bundle)
             return sig_response
 
-    async def upkeep_announcers_deactivate(self, coin_name, create_conditions=False, bill_coin_name=None):
+    async def upkeep_announcers_deactivate(
+        self, coin_name, create_conditions=False, bill_coin_name=None, penalty_bps=None
+    ):
+        """Deactivate announcer by bill. The bill's custom conditions fix the penalty (in BPS of deposit)."""
         assert create_conditions or bill_coin_name is not None, "Must specify either -c or -b option"
 
         if create_conditions:
             assert bill_coin_name is None, "Cannot create custom conditions and implement bill at the same time"
-            print(f"Generating custom conditions for bill to deactivate announcer {coin_name}")
+            penalty_bps = penalty_bps or 0
+            print(f"Generating custom conditions for bill to deactivate announcer {coin_name} with penalty {penalty_bps} BPS")
             return await self._make_api_request(
                 "POST",
                 f"/announcers/{coin_name}/",
                 {
                     "synthetic_pks": [key.to_bytes().hex() for key in self.synthetic_public_keys],
                     "operation": "govern",
-                    "args": {"toggle_activation": False},
+                    "args": {"toggle_activation": False, "penalty_bps": penalty_bps},
                     "fee_per_cost": self.fee_per_cost,
                 },
             )
@@ -1477,6 +1481,8 @@ class CircuitRPCClient:
                     "operation": "govern",
                     "args": {
                         "toggle_activation": False,
+                        # penalty is taken from bill. if given, backend checks it matches
+                        "penalty_bps": penalty_bps,
                         "implement_bundle": implement_bundle,
                         "statutes_mutation_spend": statutes_mutation_spend,
                     },
