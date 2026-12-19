@@ -611,8 +611,8 @@ class CircuitJSONFormatter:
         if all(key in keys for key in constraint_keys):
             # we are dealing with a statute
             sorted_keys = []
-            if "proposal_times" in keys:
-                sorted_keys.append("proposal_times")
+            if "bill_parameters" in keys:
+                sorted_keys.append("bill_parameters")
             if "statute_index" in keys:
                 sorted_keys.append("statute_index")
             if "statute_name" in keys:
