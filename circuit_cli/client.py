@@ -1225,10 +1225,13 @@ class CircuitRPCClient:
             return response
 
         print("export CIRCUIT_STATUTES_STRUCT=" + response["statutes_struct_serialized"])
-        print(
-            f"export CIRCUIT_ANNOUNCER_REGISTRY_CONSTRAINTS="
-            f'"{response["registry_maximum_rewards_per_interval"]},{response["registry_minimum_rewards_interval"]}"'
-        )
+        registry_constraints = [
+            response["registry_maximum_rewards_per_interval"],
+            response["registry_minimum_rewards_interval"],
+        ]
+        if "registry_maximum_rewards_interval" in response:
+            registry_constraints.append(response["registry_maximum_rewards_interval"])
+        print(f'export CIRCUIT_ANNOUNCER_REGISTRY_CONSTRAINTS="{",".join(str(x) for x in registry_constraints)}"')
         print("export CIRCUIT_GENESIS_COIN_NAME=" + response["genesis_coin_name"])
         print("export CIRCUIT_ANNOUNCER_REGISTRY_EVE_COIN_NAME=" + response["registry_eve_coin_name"])
         print("export CIRCUIT_APPROVED_MOD_HASHES=" + response["approval_mod_hashes_serialized"])
