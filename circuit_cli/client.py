@@ -1671,7 +1671,8 @@ class CircuitRPCClient:
                 },
             )
             print("Launching recharge coin")
-            implement_bundle = SpendBundle.from_json_dict(bill_data)
+            # the response also carries the Statutes mutation spend. only the bundle is passed on
+            implement_bundle = SpendBundle.from_json_dict(bill_data["bundle"])
             data = await self._make_api_request(
                 "POST",
                 "/recharge_auctions/launch",
