@@ -825,12 +825,25 @@ class CircuitRPCClient:
         return await self.wallet_split_coin(coin_name, amounts_in_mojos, target_puzzle_hashes)
 
     async def offer_make(
-        self, xch_amount: float, byc_amount: float, ignore_coin_names: list[str] = None, expires_in_seconds=600
+        self,
+        xch_amount: float,
+        byc_amount: float,
+        ignore_coin_names: list[str] = None,
+        expires_in_seconds=600,
+        target_puzzle_hash: str = None,
     ):
         """
-        Create an offer to trade assets.
+        Get the unsigned bundles of an offer of XCH for BYC from the API.
 
+        Args:
+            xch_amount: Amount of XCH to offer
+            byc_amount: Amount of BYC to request
+            ignore_coin_names: Coins not to use for the offer
+            expires_in_seconds: Seconds from now after which the offer can no longer be taken
+            target_puzzle_hash: Puzzle hash to receive the BYC at. Default: the puzzle hash of the offered XCH coin
 
+        Returns:
+            dict: bundle (the offer), offered_bundle (the maker's spends, to be signed), used_coin_names
         """
         payload = self._build_transaction_payload(
             {
@@ -838,10 +851,44 @@ class CircuitRPCClient:
                 "xch_amount": self._convert_number(xch_amount, "MOJOS"),
                 "ignore_coin_names": ignore_coin_names,
                 "expires_in_seconds": expires_in_seconds,
+                "target_puzzle_hash": target_puzzle_hash,
             }
         )
         resp = await self._make_api_request("POST", "/make_offer", payload)
         return resp
+
+    async def wallet_make_offer(
+        self, xch_amount: float, byc_amount: float, expires_in_seconds: int = 600, target_puzzle_hash: str = None
+    ):
+        """
+        Make a signed offer of XCH for BYC.
+
+        Nothing is pushed: the offer is returned in bech32 format, to be passed on to takers.
+        The fee, if any, is paid from a coin of the maker's when the offer is taken.
+
+        Args:
+            xch_amount: Amount of XCH to offer
+            byc_amount: Amount of BYC to request
+            expires_in_seconds: Seconds from now after which the offer can no longer be taken
+            target_puzzle_hash: Puzzle hash to receive the BYC at. Default: the puzzle hash of the offered XCH coin
+
+        Returns:
+            dict: offer (bech32), used_coin_names, and the offered and requested amounts in mojos and mBYC
+        """
+        resp = await self.offer_make(
+            xch_amount, byc_amount, expires_in_seconds=expires_in_seconds, target_puzzle_hash=target_puzzle_hash
+        )
+        # sign the maker's own spends. the offer bundle also holds the settlement spends of the requested payments
+        signed_bundle = await self.sign_bundle(SpendBundle.from_json_dict(resp["offered_bundle"]))
+        unsigned_offer = Offer.from_spend_bundle(SpendBundle.from_json_dict(resp["bundle"]))
+        offer = Offer(unsigned_offer.requested_payments, signed_bundle, unsigned_offer.driver_dict)
+        return {
+            "offer": offer.to_bech32(),
+            "used_coin_names": resp["used_coin_names"],
+            "xch_amount": self._convert_number(xch_amount, "MOJOS"),
+            "byc_amount": self._convert_number(byc_amount, "MCAT"),
+            "expires_in_seconds": expires_in_seconds,
+        }
 
     async def wallet_take_offer(self, offer_bech32: str):
         """

@@ -908,6 +908,41 @@ By default, only CRT coins not in governance mode are returned.
     wallet_toggle_parser.add_argument("coin_name", type=str, help="Coin name")
     wallet_toggle_parser.add_argument("-i", "--info", action="store_true", help="Show info on toggling governance mode")
 
+    ## make-offer ##
+    wallet_make_offer_parser = wallet_subparsers.add_parser(
+        "make-offer",
+        help="Make an offer of XCH for BYC",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="""
+Make a signed Chia offer of XCH for BYC.
+
+Nothing is pushed. The offer is printed in bech32 format, to be passed on to takers
+or uploaded to an offer exchange. A fee is paid from one of your XCH coins when
+the offer is taken, and covers the whole trade at the fee rate set.
+
+Example:
+  circuit-cli wallet make-offer 1.5 20
+  This offers 1.5 XCH for 20 BYC.
+""",
+    )
+    wallet_make_offer_parser.add_argument("xch_amount", type=float, help="Amount of XCH to offer")
+    wallet_make_offer_parser.add_argument("byc_amount", type=float, help="Amount of BYC to request")
+    wallet_make_offer_parser.add_argument(
+        "-e",
+        "--expires-in",
+        dest="expires_in_seconds",
+        type=int,
+        default=600,
+        help="Seconds from now after which the offer can no longer be taken. Default: 600",
+    )
+    wallet_make_offer_parser.add_argument(
+        "-t",
+        "--target-puzzle-hash",
+        type=str,
+        default=None,
+        help="Puzzle hash to receive the BYC at. Default: puzzle hash of the offered XCH coin",
+    )
+
     ## take-offer ##
     wallet_take_offer_parser = wallet_subparsers.add_parser(
         "take-offer",
