@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import logging.config
+import os
 import sys
 import time
 from math import floor, ceil
@@ -101,6 +102,7 @@ class CircuitRPCClient:
         no_wait_for_tx: bool = False,
         dict_store_path: str = None,
         approval_mode: bool = False,
+        internal_api_token: str | None = None,
     ):
         """Create a CircuitRPCClient.
 
@@ -113,6 +115,8 @@ class CircuitRPCClient:
             key_count: Number of synthetic keys to derive from the master key.
             no_wait_for_tx: If True, skip waiting for confirmation after submitting transactions.
             approval_mode: If True, prompt user for confirmation before submitting any transaction.
+            internal_api_token: Secret the backend's operator endpoints (sync) require. Defaults to the
+                INTERNAL_API_TOKEN environment variable. Only sent to those endpoints.
 
         Notes:
             - If no private_key is provided, operations requiring signatures will fail.
@@ -146,6 +150,7 @@ class CircuitRPCClient:
         self.fee_per_cost: float | None = None
         self.no_wait_for_confirmation = no_wait_for_tx
         self.approval_mode = approval_mode
+        self.internal_api_token = internal_api_token or os.environ.get("INTERNAL_API_TOKEN")
         self.store = DictStore(dict_store_path)
         # Optional progress handler for streaming progress events
         # It can be a sync or async callable accepting a single dict argument
@@ -233,6 +238,7 @@ class CircuitRPCClient:
         endpoint: str,
         json_data: Optional[Dict[str, Any]] = None,
         params: Optional[Dict[str, Any]] = None,
+        headers: Optional[Dict[str, str]] = None,
     ) -> dict[str, Any] | list:
         """Make a standardized API request with error handling.
 
@@ -241,6 +247,7 @@ class CircuitRPCClient:
             endpoint: API endpoint path, starting with "/".
             json_data: Optional JSON body for POST requests.
             params: Optional query parameters for GET requests.
+            headers: Optional headers to send on top of the client's own.
 
         Returns:
             Parsed JSON response as a dict or list.
@@ -280,9 +287,9 @@ class CircuitRPCClient:
                     except Exception:
                         pass
                 if method.upper() == "GET":
-                    response = await self.client.get(endpoint, params=params)
+                    response = await self.client.get(endpoint, params=params, headers=headers)
                 elif method.upper() == "POST":
-                    response = await self.client.post(endpoint, json=json_data)
+                    response = await self.client.post(endpoint, json=json_data, headers=headers)
                 else:
                     raise ValueError(f"Unsupported HTTP method: {method}")
 
@@ -1314,13 +1321,15 @@ class CircuitRPCClient:
         live=True:      sync live state only (coin tables, statutes cache).
         blockstats=True: sync block stats only (BlockStatsV2/DailyBlockStatsV2).
         """
+        # the sync endpoints are the operator's. a backend with an INTERNAL_API_TOKEN refuses them (403) without it
+        headers = {"X-Internal-Token": self.internal_api_token} if self.internal_api_token else None
         if live:
-            return await self._make_api_request("POST", "/sync_chain_data")
+            return await self._make_api_request("POST", "/sync_chain_data", headers=headers)
         elif blockstats:
-            return await self._make_api_request("POST", "/sync_block_stats")
+            return await self._make_api_request("POST", "/sync_block_stats", headers=headers)
         else:
-            live_result = dict(await self._make_api_request("POST", "/sync_chain_data"))
-            stats_result = dict(await self._make_api_request("POST", "/sync_block_stats"))
+            live_result = dict(await self._make_api_request("POST", "/sync_chain_data", headers=headers))
+            stats_result = dict(await self._make_api_request("POST", "/sync_block_stats", headers=headers))
             if live_result.get("status") == "error":
                 return live_result
             if stats_result.get("status") == "error":

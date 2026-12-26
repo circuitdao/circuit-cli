@@ -93,6 +93,7 @@ The CLI uses these environment variables (managed via `env.sh`):
 
 - **`PRIVATE_KEY`**: Hex-encoded private key for signing transactions (not stored)
 - **`BASE_URL`**: Circuit API endpoint URL (set by env.sh per network)
+- **`INTERNAL_API_TOKEN`**: Secret for the backend's operator endpoints. Needed by `sync_backend.py` and `upkeep rpc sync` when the backend has one set (it then answers 403 without it). Sent only to the sync endpoints
 - **`ADD_SIG_DATA`**: Additional signature data/genesis challenge (set by env.sh per network)
 - **`FEE_PER_COST`**: Optional transaction fee override
 - **`NO_WAIT_TX`**: Skip waiting for transaction confirmation
